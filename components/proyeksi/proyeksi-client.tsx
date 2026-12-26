@@ -639,7 +639,7 @@ export function ProyeksiClient({
             <thead>
               {/* Dynamic Phase Banner Row (Exact colSpan match!) */}
               <tr className="border-b border-[#E2E8F0]">
-                <th className="sticky left-0 z-20 min-w-[230px] border-r border-[#E2E8F0] bg-[#F6F9FF] px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <th className="sticky left-0 z-20 min-w-[148px] max-w-[165px] border-r border-[#E2E8F0] bg-[#F6F9FF] px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[220px] sm:max-w-none sm:px-4 sm:text-[11px]">
                   Periode Perencanaan
                 </th>
                 {hematVisibleCount > 0 && (
@@ -676,15 +676,15 @@ export function ProyeksiClient({
                 {visiblePlanningMonths.map((m) => (
                   <th
                     key={m.key}
-                    className="min-w-[115px] px-3 py-3 text-right"
+                    className="min-w-[96px] px-2.5 py-3 text-right sm:min-w-[115px] sm:px-3"
                   >
                     {m.label}
                   </th>
                 ))}
-                <th className="min-w-[125px] border-l border-[#E2E8F0] bg-slate-100 px-3 py-3 text-right">
+                <th className="min-w-[110px] border-l border-[#E2E8F0] bg-slate-100 px-2.5 py-3 text-right sm:min-w-[125px] sm:px-3">
                   Total 12 Bln
                 </th>
-                <th className="min-w-[115px] bg-slate-100 px-3 py-3 text-right">
+                <th className="min-w-[100px] bg-slate-100 px-2.5 py-3 text-right sm:min-w-[115px] sm:px-3">
                   Rata-rata/Bln
                 </th>
               </tr>

@@ -258,13 +258,13 @@ export function AppShell({
       </aside>
 
       {/* Main Content Wrapper */}
-      <div className="flex min-h-screen flex-1 flex-col lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white/90 px-4 backdrop-blur-md sm:px-6 lg:h-16">
-          <div className="flex items-center gap-2.5 lg:hidden">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0F3D56] text-white shadow-sm">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col overflow-x-clip lg:pl-64">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white/90 px-3 backdrop-blur-md sm:px-6 lg:h-16">
+          <div className="flex min-w-0 items-center gap-2 lg:hidden">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0F3D56] text-white shadow-sm">
               <Wallet className="h-4 w-4" />
             </div>
-            <h1 className="text-base font-bold tracking-tight text-[#0F3D56]">
+            <h1 className="truncate text-sm font-bold tracking-tight text-[#0F3D56] sm:text-base">
               {currentNav.label}
             </h1>
           </div>
@@ -283,7 +283,13 @@ export function AppShell({
             {hasInitialData && <PeriodSwitcher startMonth={startMonth} />}
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {hasInitialData && (
+              <div className="hidden sm:block lg:hidden">
+                <PeriodSwitcher startMonth={startMonth} />
+              </div>
+            )}
+
             <Link
               href="/cicilan"
               className="hidden items-center gap-1.5 rounded-xl bg-[#0F3D56] px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#0A2D40] lg:inline-flex"
@@ -294,7 +300,7 @@ export function AppShell({
 
             <Link
               href="/log?action=new"
-              className="inline-flex items-center gap-1 rounded-full bg-[#0F3D56] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#0A2D40] lg:hidden"
+              className="inline-flex items-center gap-1 rounded-full bg-[#0F3D56] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#0A2D40] lg:hidden"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Catat</span>
@@ -302,10 +308,10 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-5 pb-24 sm:px-6 sm:py-7 lg:pb-10">
+        <main className="flex-1 px-3.5 py-4 pb-24 sm:px-6 sm:py-7 lg:pb-10">
           <div className="mx-auto max-w-6xl">
             {hasInitialData && (
-              <div className="mb-4 flex justify-end lg:hidden">
+              <div className="mb-4 flex justify-center sm:hidden">
                 <PeriodSwitcher startMonth={startMonth} />
               </div>
             )}
@@ -317,7 +323,7 @@ export function AppShell({
 
       {/* Mobile Bottom Navigation Bar (5 primary + Lainnya) */}
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E8F0] bg-white/95 backdrop-blur-md lg:hidden">
-        <div className="grid grid-cols-6 px-1 pt-1.5">
+        <div className="grid grid-cols-6 px-0.5 pt-1.5">
           {mobilePrimaryItems.map((item) => {
             const isActive =
               item.href === "/"
@@ -328,27 +334,27 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className="flex flex-col items-center justify-center gap-1 py-1 text-[10px] transition-colors"
+                className="flex min-w-0 flex-col items-center justify-center gap-0.5 py-1 text-[10px] transition-colors"
               >
                 <span
-                  className={`flex h-7 w-10 items-center justify-center rounded-full transition-colors ${
+                  className={`flex h-7 w-9 items-center justify-center rounded-full transition-colors ${
                     isActive
                       ? "bg-[#0F3D56]/10 text-[#0F3D56]"
                       : "text-slate-400"
                   }`}
                 >
                   <Icon
-                    className={`h-4.5 w-4.5 ${
+                    className={`h-4 w-4 ${
                       isActive ? "stroke-[2.25]" : "stroke-[1.75]"
                     }`}
                   />
                 </span>
                 <span
-                  className={
+                  className={`max-w-full truncate px-0.5 ${
                     isActive
                       ? "font-semibold text-[#0F3D56]"
                       : "font-medium text-slate-400"
-                  }
+                  }`}
                 >
                   {item.shortLabel}
                 </span>
@@ -359,19 +365,21 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setMoreOpen(true)}
-            className="flex flex-col items-center justify-center gap-1 py-1 text-[10px] transition-colors"
+            className="flex min-w-0 flex-col items-center justify-center gap-0.5 py-1 text-[10px] transition-colors"
           >
             <span
-              className={`flex h-7 w-10 items-center justify-center rounded-full ${
+              className={`flex h-7 w-9 items-center justify-center rounded-full ${
                 pathname.startsWith("/proyeksi") ||
-                pathname.startsWith("/kategori")
+                pathname.startsWith("/kategori") ||
+                pathname.startsWith("/goals") ||
+                pathname.startsWith("/rutin")
                   ? "bg-[#0F3D56]/10 text-[#0F3D56]"
                   : "text-slate-400"
               }`}
             >
-              <MoreHorizontal className="h-4.5 w-4.5" />
+              <MoreHorizontal className="h-4 w-4" />
             </span>
-            <span className="font-medium text-slate-500">Lainnya</span>
+            <span className="truncate font-medium text-slate-500">Lainnya</span>
           </button>
         </div>
       </nav>

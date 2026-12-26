@@ -229,16 +229,16 @@ export function DashboardClient({
         </div>
       )}
 
-      {/* 1. Hero Summary Card — 3-Column Stitch Layout */}
+      {/* 1. Hero Summary Card — Responsive Mobile / Tablet / Desktop */}
       <Card className="p-4 sm:p-5">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-12 lg:items-center">
           {/* Col 1: Soft Emerald Inner Card */}
-          <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/75 p-4 lg:col-span-4">
+          <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/75 p-4 md:col-span-1 lg:col-span-4">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
               <TrendingUp className="h-3.5 w-3.5" />
               <span>Estimasi Tabungan 12 Bulan</span>
             </div>
-            <p className="mt-2 text-2xl font-extrabold tracking-tight text-emerald-700 tabular-nums sm:text-[26px]">
+            <p className="mt-2 text-xl font-extrabold tracking-tight text-emerald-700 tabular-nums sm:text-[26px]">
               {formatIDR(projection.totals.finalCumulativeSavings)}
             </p>
             <p className="mt-1 text-[11px] font-medium text-emerald-700/70">
@@ -247,12 +247,12 @@ export function DashboardClient({
           </div>
 
           {/* Col 2: Soft Rose Inner Card */}
-          <div className="rounded-xl border border-rose-200/70 bg-rose-50/75 p-4 lg:col-span-4">
+          <div className="rounded-xl border border-rose-200/70 bg-rose-50/75 p-4 md:col-span-1 lg:col-span-4">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700">
               <CreditCard className="h-3.5 w-3.5" />
               <span>Sisa Cicilan Berjalan</span>
             </div>
-            <p className="mt-2 text-2xl font-extrabold tracking-tight text-rose-600 tabular-nums sm:text-[26px]">
+            <p className="mt-2 text-xl font-extrabold tracking-tight text-rose-600 tabular-nums sm:text-[26px]">
               {formatIDR(remainingDebt)}
             </p>
             <p className="mt-1 text-[11px] font-medium text-rose-700/70">
@@ -261,7 +261,7 @@ export function DashboardClient({
           </div>
 
           {/* Col 3: Progress Pelunasan + 3 Pill Quick Actions */}
-          <div className="flex flex-col justify-between gap-3.5 px-1 lg:col-span-4">
+          <div className="flex flex-col justify-between gap-3.5 px-1 md:col-span-2 lg:col-span-4">
             <div>
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-[#0F3D56]">
@@ -325,7 +325,7 @@ export function DashboardClient({
               <Wallet className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-3 text-lg font-bold tracking-tight text-slate-900 tabular-nums sm:text-xl">
+          <p className="mt-3 text-base font-bold tracking-tight text-slate-900 tabular-nums sm:text-xl">
             {formatIDR(month1?.baseSalary ?? 0)}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">
@@ -343,7 +343,7 @@ export function DashboardClient({
               <CreditCard className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-3 text-lg font-bold tracking-tight text-rose-600 tabular-nums sm:text-xl">
+          <p className="mt-3 text-base font-bold tracking-tight text-rose-600 tabular-nums sm:text-xl">
             {formatIDR(totalDebt12Months)}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">
@@ -361,7 +361,7 @@ export function DashboardClient({
               Fase Aktif
             </span>
           </div>
-          <p className="mt-3 text-lg font-bold tracking-tight text-slate-900 tabular-nums sm:text-xl">
+          <p className="mt-3 text-base font-bold tracking-tight text-slate-900 tabular-nums sm:text-xl">
             {formatIDR(hematRoutineSavings)}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">
@@ -377,7 +377,7 @@ export function DashboardClient({
               <PiggyBank className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-3 text-lg font-bold tracking-tight text-emerald-600 tabular-nums sm:text-xl">
+          <p className="mt-3 text-base font-bold tracking-tight text-emerald-600 tabular-nums sm:text-xl">
             {(projection.totals.overallSavingsRatio * 100).toFixed(1)}%
           </p>
           <p className="mt-1 text-[11px] text-slate-400">

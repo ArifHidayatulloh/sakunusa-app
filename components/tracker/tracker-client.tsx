@@ -249,7 +249,7 @@ export function TrackerClient({
             <select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="h-10 rounded-xl border border-[#E2E8F0] bg-[#0F3D56] px-4 text-sm font-semibold text-white shadow-sm focus:outline-none"
+              className="h-10 flex-1 rounded-xl border border-[#E2E8F0] bg-[#0F3D56] px-4 text-sm font-semibold text-white shadow-sm focus:outline-none sm:flex-none"
             >
               {months.map((m) => (
                 <option

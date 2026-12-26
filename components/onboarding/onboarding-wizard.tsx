@@ -425,7 +425,7 @@ export function OnboardingWizard({ userId }: OnboardingWizardProps) {
                         )
                       )
                     }
-                    className="h-9 w-36 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-right text-xs font-bold tabular-nums focus:border-[#0F3D56] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                    className="h-9 w-28 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-right text-xs font-bold tabular-nums focus:border-[#0F3D56] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 sm:w-36"
                   />
                 </div>
               ))}

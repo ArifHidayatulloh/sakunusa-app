@@ -879,18 +879,18 @@ export function MasterCicilanClient({
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
-                  <th className="sticky left-0 z-10 min-w-[180px] border-r border-slate-200 bg-slate-50 px-4 py-3">
+                  <th className="sticky left-0 z-10 min-w-[130px] border-r border-slate-200 bg-slate-50 px-3 py-3 sm:min-w-[180px] sm:px-4">
                     Item Cicilan
                   </th>
                   {months.map((m) => (
                     <th
                       key={m.key}
-                      className="min-w-[105px] px-3 py-3 text-right"
+                      className="min-w-[95px] px-2.5 py-3 text-right sm:min-w-[105px] sm:px-3"
                     >
                       {m.label}
                     </th>
                   ))}
-                  <th className="min-w-[120px] border-l border-slate-200 bg-slate-100 px-3 py-3 text-right">
+                  <th className="min-w-[110px] border-l border-slate-200 bg-slate-100 px-2.5 py-3 text-right sm:min-w-[120px] sm:px-3">
                     Total 12 Bln
                   </th>
                 </tr>
