@@ -11,6 +11,8 @@ export default async function ProyeksiPage() {
   return (
     <ProyeksiClient
       userId={dataset.userId}
+      tier={dataset.tier}
+      months={dataset.months}
       initialIncomes={dataset.incomes}
       installments={dataset.installments}
       customSchedules={dataset.customSchedules}

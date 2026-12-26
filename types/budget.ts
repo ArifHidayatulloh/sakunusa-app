@@ -43,7 +43,11 @@ export interface InstallmentCustomSchedule {
 export type BudgetItemSourceType =
   | "auto_installment"
   | "manual_plan"
-  | "auto_savings";
+  | "auto_savings"
+  | "auto_income";
+
+export type BudgetKind = "income" | "expense";
+export type RolloverMode = "reset" | "carry" | "to_savings";
 
 export interface BudgetItem {
   id: string;
@@ -55,6 +59,9 @@ export interface BudgetItem {
   source_type: BudgetItemSourceType;
   linked_platform: string | null;
   sort_order: number;
+  kind?: BudgetKind;
+  rollover_mode?: RolloverMode;
+  is_active?: boolean;
 }
 
 export interface BudgetMonthlyPlan {
@@ -66,15 +73,54 @@ export interface BudgetMonthlyPlan {
   is_saving_phase: boolean;
 }
 
+export type TransactionType = "expense" | "income" | "transfer";
+
 export interface PaymentLog {
   id: string;
   user_id?: string;
   payment_date: string;
   month_key: string;
-  budget_item_id: string;
+  budget_item_id: string | null;
   amount: number;
   note?: string | null;
+  tx_type?: TransactionType;
+  wallet_id?: string | null;
+  to_wallet_id?: string | null;
+  installment_id?: string | null;
+  goal_id?: string | null;
+  receipt_url?: string | null;
   created_at?: string;
+}
+
+export type SubscriptionTier = "free" | "pro";
+export type SubscriptionStatus = "active" | "canceled";
+
+export interface UserSubscription {
+  user_id: string;
+  tier: SubscriptionTier;
+  status: SubscriptionStatus;
+  onboarding_completed: boolean;
+  default_start_month: string;
+  updated_at?: string;
+}
+
+export type WalletType = "bank" | "ewallet" | "cash" | "investment";
+
+export interface Wallet {
+  id: string;
+  user_id?: string;
+  name: string;
+  type: WalletType;
+  initial_balance: number;
+  color: string;
+  icon: string;
+  is_archived: boolean;
+}
+
+export interface WalletWithBalance extends Wallet {
+  current_balance: number;
+  total_inflow: number;
+  total_outflow: number;
 }
 
 export type PaymentStatus =
@@ -125,19 +171,100 @@ export interface TwelveMonthProjection {
 
 export interface TrackerRow {
   budgetItem: BudgetItem;
+  kind: BudgetKind;
   plannedAmount: number;
   actualPaid: number;
   difference: number;
   status: PaymentStatus;
 }
 
+export interface IncomeTrackerSummary {
+  totalPlanned: number;
+  totalActual: number;
+  totalDifference: number;
+  receivedCount: number;
+  expectedCount: number;
+}
+
+export interface UncategorizedSummary {
+  count: number;
+  totalAmount: number;
+  logs: PaymentLog[];
+}
+
 export interface MonthlyTrackerSummary {
   monthKey: string;
   rows: TrackerRow[];
+  incomeRows: TrackerRow[];
+  incomeSummary: IncomeTrackerSummary;
+  uncategorized: UncategorizedSummary;
   totalPlanned: number;
   totalActual: number;
   totalDifference: number;
   paidCount: number;
   billableCount: number;
   completionRate: number;
+}
+
+export interface PlanVsActualMonth {
+  monthKey: string;
+  label: string;
+  plannedIncome: number;
+  actualIncome: number;
+  plannedExpense: number;
+  actualExpense: number;
+  plannedSavings: number;
+  actualSavings: number;
+  savingsVariance: number;
+}
+
+export interface ExpenseByCategory {
+  category: string;
+  amount: number;
+  percentage: number;
+}
+
+export interface SavingsGoal {
+  id: string;
+  user_id?: string;
+  name: string;
+  target_amount: number;
+  deadline_month?: string | null;
+  color: string;
+  icon: string;
+  is_completed: boolean;
+}
+
+export interface SavingsGoalWithProgress extends SavingsGoal {
+  saved_amount: number;
+  remaining_amount: number;
+  progress_pct: number;
+}
+
+export interface RecurringTemplate {
+  id: string;
+  user_id?: string;
+  name: string;
+  tx_type: "expense" | "income";
+  budget_item_id: string | null;
+  wallet_id: string | null;
+  amount: number;
+  day_of_month: number;
+  is_active: boolean;
+  last_confirmed_month?: string | null;
+  note?: string | null;
+}
+
+export type BudgetAlertType =
+  | "budget_warning"
+  | "budget_exceeded"
+  | "installment_due";
+
+export interface BudgetAlert {
+  id: string;
+  type: BudgetAlertType;
+  severity: "amber" | "rose";
+  title: string;
+  message: string;
+  href: string;
 }

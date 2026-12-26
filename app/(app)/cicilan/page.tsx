@@ -11,6 +11,8 @@ export default async function CicilanPage() {
   return (
     <MasterCicilanClient
       userId={dataset.userId}
+      months={dataset.months}
+      wallets={dataset.wallets}
       initialInstallments={dataset.installments}
       initialCustomSchedules={dataset.customSchedules}
     />

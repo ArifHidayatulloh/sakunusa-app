@@ -2,12 +2,26 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   PLANNING_MONTHS,
+  calculateBudgetAlerts,
+  calculateExpenseByCategory,
+  calculateGoalProgress,
   calculateMonthlyTracker,
+  calculatePlanVsActual,
   calculateTwelveMonthProjection,
+  calculateWalletBalances,
+  generateRollingMonths,
   getDebtRatioLevel,
   getInstallmentAmount,
   getPaymentStatus,
+  getPendingRecurringTemplates,
+  resolvePlanningMonths,
 } from "./budget-engine.ts";
+import {
+  canAddInstallment,
+  canAddWallet,
+  canExportCSV,
+  getMaxProjectionMonths,
+} from "./feature-gates.ts";
 import type {
   BudgetItem,
   BudgetMonthlyPlan,
@@ -15,6 +29,9 @@ import type {
   InstallmentCustomSchedule,
   MonthlyIncome,
   PaymentLog,
+  RecurringTemplate,
+  SavingsGoal,
+  Wallet,
 } from "../types/budget.ts";
 
 function buildSeedDataset() {
@@ -211,5 +228,216 @@ describe("Tracker Aktual Bulanan", () => {
     assert.equal(getPaymentStatus(850_000, 250_000), "Sebagian");
     assert.equal(getPaymentStatus(850_000, 850_000), "Lunas");
     assert.equal(getPaymentStatus(850_000, 900_000), "Lunas");
+  });
+});
+
+describe("SaaS Dynamic Engine — Rolling Months, Wallets & Feature Gates", () => {
+  it("generates dynamic rolling 12 months crossing year boundary", () => {
+    const months = generateRollingMonths("2026-10", 6, ["2026-10", "2026-11"]);
+    assert.equal(months.length, 6);
+    assert.equal(months[0].key, "2026-10");
+    assert.equal(months[0].label, "Okt 2026");
+    assert.equal(months[0].phase, "hemat");
+    assert.equal(months[2].key, "2026-12");
+    assert.equal(months[2].phase, "normal");
+    assert.equal(months[3].key, "2027-01");
+    assert.equal(months[3].label, "Jan 2027");
+  });
+
+  it("calculates wallet balances across expense, income, and transfer", () => {
+    const wallets: Wallet[] = [
+      { id: "w-bca", name: "BCA", type: "bank", initial_balance: 5_000_000, color: "#0F3D56", icon: "landmark", is_archived: false },
+      { id: "w-gopay", name: "GoPay", type: "ewallet", initial_balance: 200_000, color: "#0284C7", icon: "smartphone", is_archived: false },
+    ];
+    const txs: PaymentLog[] = [
+      { id: "t1", payment_date: "2026-12-01", month_key: "2026-12", budget_item_id: null, amount: 1_000_000, tx_type: "income", wallet_id: "w-bca" },
+      { id: "t2", payment_date: "2026-12-02", month_key: "2026-12", budget_item_id: null, amount: 500_000, tx_type: "transfer", wallet_id: "w-bca", to_wallet_id: "w-gopay" },
+      { id: "t3", payment_date: "2026-12-03", month_key: "2026-12", budget_item_id: "item-makan", amount: 150_000, tx_type: "expense", wallet_id: "w-gopay" },
+    ];
+
+    const balances = calculateWalletBalances(wallets, txs);
+    const bca = balances.find((w) => w.id === "w-bca")!;
+    const gopay = balances.find((w) => w.id === "w-gopay")!;
+
+    assert.equal(bca.current_balance, 5_500_000);
+    assert.equal(gopay.current_balance, 550_000);
+  });
+
+  it("enforces Free vs Pro SaaS feature gates accurately", () => {
+    assert.equal(canAddWallet("free", 1), true);
+    assert.equal(canAddWallet("free", 2), false);
+    assert.equal(canAddWallet("pro", 10), true);
+
+    assert.equal(canAddInstallment("free", 2), true);
+    assert.equal(canAddInstallment("free", 3), false);
+    assert.equal(canAddInstallment("pro", 16), true);
+
+    assert.equal(getMaxProjectionMonths("free"), 3);
+    assert.equal(getMaxProjectionMonths("pro"), 12);
+
+    assert.equal(canExportCSV("free"), false);
+    assert.equal(canExportCSV("pro"), true);
+  });
+});
+
+describe("Tahap 8A — Unified Categories, Rolling Months & Plan vs Actual", () => {
+  const dataset = buildSeedDataset();
+
+  it("resolvePlanningMonths derives saving phase from monthly plans across year boundary", () => {
+    const months = resolvePlanningMonths("2026-12", dataset.monthlyPlans, 12);
+    assert.equal(months.length, 12);
+    assert.equal(months[0].phase, "hemat");
+    assert.equal(months[3].phase, "hemat");
+    assert.equal(months[4].phase, "normal");
+    assert.equal(months[11].key, "2027-11");
+  });
+
+  it("adds custom income category plans to totalIncome without changing routine expenses", () => {
+    const customIncomeItem: BudgetItem = {
+      id: "item-freelance",
+      code: "freelance",
+      category: "Pemasukan",
+      name: "Freelance",
+      due_hint: "Bulanan",
+      source_type: "manual_plan",
+      linked_platform: null,
+      kind: "income",
+      sort_order: 103,
+    };
+
+    const proj = calculateTwelveMonthProjection({
+      ...dataset,
+      budgetItems: [...dataset.budgetItems, customIncomeItem],
+      monthlyPlans: [
+        ...dataset.monthlyPlans,
+        {
+          budget_item_id: "item-freelance",
+          month_key: "2026-12",
+          planned_amount: 1_000_000,
+          is_saving_phase: false,
+        },
+      ],
+    });
+
+    assert.equal(proj.months[0].totalIncome, 6_000_000);
+    assert.equal(proj.months[0].totalRoutine, 1_850_000);
+    assert.equal(proj.months[0].savingsAllocation, 1_041_069);
+  });
+
+  it("tracks income rows and flags uncategorized transactions while ignoring transfers", () => {
+    const gajiItem: BudgetItem = {
+      id: "item-gaji",
+      code: "gaji",
+      category: "Pemasukan",
+      name: "Gaji Bersih",
+      due_hint: "Awal Bulan",
+      source_type: "auto_income",
+      linked_platform: null,
+      kind: "income",
+      sort_order: 101,
+    };
+
+    const logs: PaymentLog[] = [
+      ...dataset.paymentLogs,
+      { id: "inc-1", payment_date: "2026-12-01", month_key: "2026-12", budget_item_id: "item-gaji", amount: 5_000_000, tx_type: "income" },
+      { id: "unc-1", payment_date: "2026-12-10", month_key: "2026-12", budget_item_id: null, amount: 75_000, tx_type: "expense" },
+      { id: "trf-1", payment_date: "2026-12-11", month_key: "2026-12", budget_item_id: null, amount: 500_000, tx_type: "transfer" },
+    ];
+
+    const tracker = calculateMonthlyTracker({
+      selectedMonth: "2026-12",
+      budgetItems: [...dataset.budgetItems, gajiItem],
+      monthlyPlans: dataset.monthlyPlans,
+      installments: dataset.installments,
+      customSchedules: dataset.customSchedules,
+      paymentLogs: logs,
+      savingsAllocationForMonth: 41_069,
+      incomes: dataset.incomes,
+    });
+
+    assert.equal(tracker.incomeRows.length, 1);
+    assert.equal(tracker.incomeRows[0].status, "Lunas");
+    assert.equal(tracker.incomeSummary.totalActual, 5_000_000);
+    assert.equal(tracker.uncategorized.count, 1);
+    assert.equal(tracker.uncategorized.totalAmount, 75_000);
+  });
+
+  it("calculates Plan vs Actual and Expense by Category accurately", () => {
+    const projection = calculateTwelveMonthProjection(dataset);
+    const logs: PaymentLog[] = [
+      ...dataset.paymentLogs,
+      { id: "inc-1", payment_date: "2026-12-01", month_key: "2026-12", budget_item_id: "item-gaji", amount: 5_000_000, tx_type: "income" },
+      { id: "sav-1", payment_date: "2026-12-27", month_key: "2026-12", budget_item_id: "item-tabungan", amount: 41_069, tx_type: "expense" },
+      { id: "unc-1", payment_date: "2026-12-28", month_key: "2026-12", budget_item_id: null, amount: 50_000, tx_type: "expense" },
+    ];
+
+    const pva = calculatePlanVsActual(projection, logs, dataset.budgetItems);
+    const dec = pva[0];
+    assert.equal(dec.actualIncome, 5_000_000);
+    // 3,108,931 cicilan + 50,000 uncategorized (auto_savings excluded from consumption expense)
+    assert.equal(dec.actualExpense, 3_158_931);
+    assert.equal(dec.actualSavings, 1_841_069);
+
+    const donut = calculateExpenseByCategory("2026-12", logs, dataset.budgetItems);
+    const donutTotal = donut.reduce((acc, d) => acc + d.amount, 0);
+    assert.equal(donutTotal, 3_158_931);
+    assert.equal(donut[0].category, "Cicilan");
+    assert.equal(donut[1].category, "Tidak Terkategori");
+  });
+});
+
+describe("Tahap 8B — Goals, Recurring Templates & In-App Alerts", () => {
+  const dataset = buildSeedDataset();
+
+  it("calculates savings goal progress from linked payment_logs", () => {
+    const goals: SavingsGoal[] = [
+      { id: "g-1", name: "Dana Darurat", target_amount: 10_000_000, deadline_month: "2027-11", color: "#10B981", icon: "target", is_completed: false },
+    ];
+    const logs: PaymentLog[] = [
+      { id: "l-1", payment_date: "2026-12-26", month_key: "2026-12", budget_item_id: "item-tabungan", goal_id: "g-1", amount: 2_500_000, tx_type: "expense" },
+      { id: "l-2", payment_date: "2027-01-26", month_key: "2027-01", budget_item_id: "item-tabungan", goal_id: "g-1", amount: 1_500_000, tx_type: "expense" },
+    ];
+
+    const res = calculateGoalProgress(goals, logs);
+    assert.equal(res[0].saved_amount, 4_000_000);
+    assert.equal(res[0].remaining_amount, 6_000_000);
+    assert.equal(res[0].progress_pct, 40);
+  });
+
+  it("filters pending recurring templates for the current month", () => {
+    const templates: RecurringTemplate[] = [
+      { id: "r-1", name: "Listrik & Wi-Fi", tx_type: "expense", budget_item_id: "item-listrik", wallet_id: null, amount: 300_000, day_of_month: 20, is_active: true, last_confirmed_month: null },
+      { id: "r-2", name: "Gaji Bulanan", tx_type: "income", budget_item_id: null, wallet_id: null, amount: 5_000_000, day_of_month: 1, is_active: true, last_confirmed_month: "2026-12" },
+    ];
+
+    const pendingDec = getPendingRecurringTemplates(templates, "2026-12");
+    assert.equal(pendingDec.length, 1);
+    assert.equal(pendingDec[0].id, "r-1");
+
+    const pendingJan = getPendingRecurringTemplates(templates, "2027-01");
+    assert.equal(pendingJan.length, 2);
+    assert.equal(pendingJan[0].id, "r-2"); // sorted by day_of_month ASC
+  });
+
+  it("generates 80% warning and 100% exceeded budget alerts", () => {
+    const logs: PaymentLog[] = [
+      ...dataset.paymentLogs,
+      { id: "m-1", payment_date: "2026-12-20", month_key: "2026-12", budget_item_id: "item-makan", amount: 700_000, tx_type: "expense" }, // 82% of 850k
+      { id: "l-1", payment_date: "2026-12-20", month_key: "2026-12", budget_item_id: "item-listrik", amount: 320_000, tx_type: "expense" }, // 107% of 300k
+    ];
+
+    const tracker = calculateMonthlyTracker({
+      selectedMonth: "2026-12",
+      budgetItems: dataset.budgetItems,
+      monthlyPlans: dataset.monthlyPlans,
+      installments: dataset.installments,
+      customSchedules: dataset.customSchedules,
+      paymentLogs: logs,
+      savingsAllocationForMonth: 41_069,
+    });
+
+    const alerts = calculateBudgetAlerts(tracker);
+    assert.ok(alerts.some((a) => a.type === "budget_warning" && a.id.includes("item-makan")));
+    assert.ok(alerts.some((a) => a.type === "budget_exceeded" && a.id.includes("item-listrik")));
   });
 });

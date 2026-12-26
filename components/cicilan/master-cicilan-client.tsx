@@ -4,7 +4,6 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
-  PLANNING_MONTHS,
   getInstallmentAmount,
   getInstallmentTotalAcrossMonths,
 } from "@/lib/budget-engine";
@@ -13,7 +12,12 @@ import type {
   Installment,
   InstallmentCustomSchedule,
   InstallmentScheduleType,
+  PlanningMonth,
+  Wallet,
 } from "@/types/budget";
+import { Toast, type ToastState } from "@/components/ui/toast";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import {
   Plus,
   Pencil,
@@ -22,15 +26,25 @@ import {
   CheckCircle2,
   CalendarRange,
   List,
-  X,
   Loader2,
   TrendingDown,
 } from "lucide-react";
 
-const DEFAULT_PLATFORMS = ["Shopee", "GoPay", "SPayLater"] as const;
+const PLATFORM_SUGGESTIONS = [
+  "Shopee",
+  "GoPay",
+  "SPayLater",
+  "Kredivo",
+  "Akulaku",
+  "Kartu Kredit",
+  "KPR",
+  "Leasing Motor/Mobil",
+] as const;
 
 interface MasterCicilanClientProps {
   userId: string;
+  months: readonly PlanningMonth[];
+  wallets?: Wallet[];
   initialInstallments: Installment[];
   initialCustomSchedules: InstallmentCustomSchedule[];
 }
@@ -46,34 +60,36 @@ interface FormState {
   variableAmounts: Record<string, string>;
 }
 
-function createEmptyForm(): FormState {
+function createEmptyForm(defaultStartMonth: string): FormState {
   return {
     id: null,
-    platform: "Shopee",
+    platform: "",
     name: "",
     schedule_type: "fixed",
     monthly_amount: "",
     tenor_months: "6",
-    start_month: "2026-12",
+    start_month: defaultStartMonth,
     variableAmounts: {},
   };
 }
 
 function getPlatformBadgeClass(platform: string): string {
   if (platform === "Shopee") {
-    return "bg-orange-50 text-orange-700 border-orange-200";
+    return "bg-orange-50 text-orange-700 border-orange-200/70";
   }
   if (platform === "GoPay") {
-    return "bg-sky-50 text-sky-700 border-sky-200";
+    return "bg-sky-50 text-sky-700 border-sky-200/70";
   }
   if (platform === "SPayLater") {
-    return "bg-rose-50 text-rose-700 border-rose-200";
+    return "bg-amber-50 text-amber-700 border-amber-200/70";
   }
   return "bg-slate-100 text-slate-700 border-slate-200";
 }
 
 export function MasterCicilanClient({
   userId,
+  months,
+  wallets = [],
   initialInstallments,
   initialCustomSchedules,
 }: MasterCicilanClientProps) {
@@ -88,15 +104,24 @@ export function MasterCicilanClient({
   const [viewMode, setViewMode] = useState<"list" | "schedule">("list");
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState<FormState>(createEmptyForm);
+  const [form, setForm] = useState<FormState>(() =>
+    createEmptyForm(months[0]?.key ?? "2026-12")
+  );
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Installment | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [toast, setToast] = useState<{
-    type: "success" | "error";
-    message: string;
-  } | null>(null);
+
+  const [payTarget, setPayTarget] = useState<Installment | null>(null);
+  const [payMonth, setPayMonth] = useState(months[0]?.key ?? "2026-12");
+  const [payDate, setPayDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [payAmount, setPayAmount] = useState("");
+  const [payWalletId, setPayWalletId] = useState(wallets[0]?.id ?? "");
+  const [paying, setPaying] = useState(false);
+
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   function showToast(type: "success" | "error", message: string) {
     setToast({ type, message });
@@ -106,11 +131,19 @@ export function MasterCicilanClient({
   }
 
   const platforms = useMemo(() => {
-    const set = new Set<string>(DEFAULT_PLATFORMS);
+    const set = new Set<string>();
     for (const inst of installments) {
-      set.add(inst.platform);
+      if (inst.platform.trim()) set.add(inst.platform.trim());
     }
     return ["Semua", ...Array.from(set)];
+  }, [installments]);
+
+  const platformSuggestions = useMemo(() => {
+    const set = new Set<string>(PLATFORM_SUGGESTIONS);
+    for (const inst of installments) {
+      if (inst.platform.trim()) set.add(inst.platform.trim());
+    }
+    return Array.from(set);
   }, [installments]);
 
   const filteredInstallments = useMemo(() => {
@@ -125,12 +158,20 @@ export function MasterCicilanClient({
     let activeCount = 0;
 
     for (const inst of installments) {
-      const total = getInstallmentTotalAcrossMonths(inst, customSchedules);
+      const total = getInstallmentTotalAcrossMonths(
+        inst,
+        customSchedules,
+        months
+      );
       grandTotal += total;
-      const m1 = getInstallmentAmount(inst, PLANNING_MONTHS[0].key, customSchedules);
+      const m1 = getInstallmentAmount(
+        inst,
+        months[0]?.key ?? "2026-12",
+        customSchedules
+      );
       const m12 = getInstallmentAmount(
         inst,
-        PLANNING_MONTHS[PLANNING_MONTHS.length - 1].key,
+        months[months.length - 1]?.key ?? "2027-11",
         customSchedules
       );
       month1Total += m1;
@@ -144,10 +185,10 @@ export function MasterCicilanClient({
       activeCount,
       freedMonth12: Math.max(0, month1Total - month12Total),
     };
-  }, [installments, customSchedules]);
+  }, [installments, customSchedules, months]);
 
   function openAddModal() {
-    setForm(createEmptyForm());
+    setForm(createEmptyForm(months[0]?.key ?? "2026-12"));
     setModalOpen(true);
   }
 
@@ -221,6 +262,43 @@ export function MasterCicilanClient({
 
     try {
       const supabase = createClient();
+      const platformName = form.platform.trim();
+      if (!platformName) {
+        showToast("error", "Nama platform cicilan wajib diisi.");
+        setSaving(false);
+        return;
+      }
+
+      // Pastikan pos auto_installment di budget_items tersedia untuk platform ini (agar terintegrasi ke Tracker & Bayar 1x)
+      const { data: existingPos } = await supabase
+        .from("budget_items")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("source_type", "auto_installment")
+        .eq("linked_platform", platformName)
+        .maybeSingle();
+
+      if (!existingPos) {
+        const slug = platformName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^_|_$/g, "");
+        await supabase.from("budget_items").upsert(
+          {
+            user_id: userId,
+            code: `cicilan_${slug || Date.now()}`,
+            category: "Cicilan",
+            name: `Cicilan ${platformName}`,
+            due_hint: "Bulanan",
+            source_type: "auto_installment",
+            linked_platform: platformName,
+            kind: "expense",
+            sort_order: 3,
+          },
+          { onConflict: "user_id,code" }
+        );
+      }
+
       const monthlyAmountInt = Math.max(
         0,
         Math.round(Number(form.monthly_amount) || 0)
@@ -232,7 +310,7 @@ export function MasterCicilanClient({
         const { data, error } = await supabase
           .from("installments")
           .update({
-            platform: form.platform.trim(),
+            platform: platformName,
             name: form.name.trim(),
             schedule_type: form.schedule_type,
             monthly_amount:
@@ -292,7 +370,7 @@ export function MasterCicilanClient({
           .from("installments")
           .insert({
             user_id: userId,
-            platform: form.platform.trim(),
+            platform: platformName,
             name: form.name.trim(),
             schedule_type: form.schedule_type,
             monthly_amount:
@@ -333,10 +411,77 @@ export function MasterCicilanClient({
 
       setModalOpen(false);
       router.refresh();
-    } catch {
-      showToast("error", "Gagal menyimpan data cicilan.");
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message.includes("TIER_LIMIT_INSTALLMENT")
+          ? "Batas Tier Free maksimal 3 cicilan aktif. Upgrade ke Pro untuk cicilan unlimited."
+          : "Gagal menyimpan data cicilan.";
+      showToast("error", msg);
     } finally {
       setSaving(false);
+    }
+  }
+
+  function openPayModal(inst: Installment) {
+    const mKey = months[0]?.key ?? "2026-12";
+    const suggested = getInstallmentAmount(inst, mKey, customSchedules) || inst.monthly_amount;
+    setPayTarget(inst);
+    setPayMonth(mKey);
+    setPayDate(new Date().toISOString().slice(0, 10));
+    setPayAmount(suggested > 0 ? String(suggested) : "");
+    setPayWalletId(wallets[0]?.id ?? "");
+  }
+
+  async function handlePayItemSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!payTarget) return;
+    const amt = Math.round(Number(payAmount) || 0);
+    if (amt <= 0) {
+      showToast("error", "Nominal pembayaran harus lebih dari Rp 0.");
+      return;
+    }
+
+    setPaying(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("pay_installment_item", {
+        p_installment_id: payTarget.id,
+        p_month_key: payMonth,
+        p_payment_date: payDate,
+        p_amount: amt,
+        p_wallet_id: payWalletId || null,
+        p_note: `Bayar ${payTarget.name}`,
+      });
+      if (error) throw error;
+
+      // Update local tenor immediately
+      if (payTarget.schedule_type === "fixed") {
+        setInstallments((prev) =>
+          prev.map((i) => {
+            if (i.id !== payTarget.id) return i;
+            const nextTenor = Math.max(0, i.tenor_months - 1);
+            return {
+              ...i,
+              tenor_months: nextTenor,
+              status: nextTenor === 0 ? "paid_off" : i.status,
+            };
+          })
+        );
+      }
+
+      setPayTarget(null);
+      showToast(
+        "success",
+        `Pembayaran ${payTarget.name} (${formatIDR(amt)}) tercatat & sisa tenor diperbarui.`
+      );
+      router.refresh();
+    } catch {
+      showToast(
+        "error",
+        "Gagal mencatat pembayaran cicilan. Pastikan migrasi 8B sudah dijalankan."
+      );
+    } finally {
+      setPaying(false);
     }
   }
 
@@ -370,80 +515,50 @@ export function MasterCicilanClient({
 
   return (
     <div className="space-y-6">
-      {/* Toast */}
-      {toast && (
-        <div
-          className={`fixed bottom-20 right-4 z-50 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg lg:bottom-6 ${
-            toast.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-rose-200 bg-rose-50 text-rose-800"
-          }`}
-        >
-          {toast.message}
-        </div>
-      )}
+      <Toast toast={toast} />
+
+      {/* Page Title Header — Matched to Stitch */}
+      <div>
+        <h2 className="text-xl font-bold tracking-tight text-[#00273A] sm:text-2xl">
+          Master Cicilan
+        </h2>
+        <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+          Kelola seluruh komitmen cicilan aktif dan simulasi pelunasan
+          dipercepat.
+        </p>
+      </div>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500">
-              Grand Total Cicilan (12 Bln)
-            </p>
-            <CreditCard className="h-4.5 w-4.5 text-[#C85A53]" />
-          </div>
-          <p className="mt-2.5 text-xl font-bold text-slate-900 tabular-nums">
-            {formatIDR(summaryStats.grandTotal)}
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            Total seluruh cicilan aktif
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500">
-              Beban Bulan 1 (Des 2026)
-            </p>
-            <CalendarRange className="h-4.5 w-4.5 text-[#1E3A5F]" />
-          </div>
-          <p className="mt-2.5 text-xl font-bold text-slate-900 tabular-nums">
-            {formatIDR(summaryStats.month1Total)}
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            Tagihan awal periode perencanaan
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500">
-              Status Item Cicilan
-            </p>
-            <CheckCircle2 className="h-4.5 w-4.5 text-[#2E7D6F]" />
-          </div>
-          <p className="mt-2.5 text-xl font-bold text-slate-900 tabular-nums">
-            {summaryStats.activeCount} / {installments.length} Aktif
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            Toggle ke Lunas untuk pelunasan dipercepat
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500">
-              Dana Bebas di Nov 2027
-            </p>
-            <TrendingDown className="h-4.5 w-4.5 text-[#2E7D6F]" />
-          </div>
-          <p className="mt-2.5 text-xl font-bold text-[#2E7D6F] tabular-nums">
-            +{formatIDR(summaryStats.freedMonth12)}
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            Penurunan beban vs Bulan 1
-          </p>
-        </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        <KpiCard
+          label="Grand Total Cicilan"
+          value={formatIDR(summaryStats.grandTotal)}
+          subtext="Total seluruh cicilan aktif"
+          icon={CreditCard}
+          iconAccentClass="bg-rose-50 text-rose-600"
+        />
+        <KpiCard
+          label="Beban Des 2026"
+          value={formatIDR(summaryStats.month1Total)}
+          subtext="Tagihan awal periode"
+          icon={CalendarRange}
+          iconAccentClass="bg-[#0F3D56]/10 text-[#0F3D56]"
+        />
+        <KpiCard
+          label="Status Item Cicilan"
+          value={`${summaryStats.activeCount} / ${installments.length} Aktif`}
+          subtext="Toggle Lunas kapan saja"
+          icon={CheckCircle2}
+          iconAccentClass="bg-emerald-50 text-emerald-600"
+        />
+        <KpiCard
+          label="Dana Bebas Nov 2027"
+          value={`+${formatIDR(summaryStats.freedMonth12)}`}
+          subtext="Penurunan beban vs Bln 1"
+          icon={TrendingDown}
+          iconAccentClass="bg-emerald-50 text-emerald-600"
+          valueClass="text-emerald-600"
+        />
       </div>
 
       {/* Controls Bar */}
@@ -457,8 +572,8 @@ export function MasterCicilanClient({
               onClick={() => setSelectedPlatform(platform)}
               className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
                 selectedPlatform === platform
-                  ? "bg-[#1E3A5F] text-white shadow-sm"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  ? "bg-[#0F3D56] text-white shadow-sm"
+                  : "border border-[#E2E8F0] bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
               {platform}
@@ -498,7 +613,7 @@ export function MasterCicilanClient({
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#152a45]"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3D56] px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#0A2D40]"
           >
             <Plus className="h-4 w-4" />
             <span>Tambah Cicilan</span>
@@ -506,13 +621,132 @@ export function MasterCicilanClient({
         </div>
       </div>
 
-      {/* View 1: List Table */}
+      {/* View 1: Mobile Installment Cards (< md) + Desktop Table (>= md) */}
       {viewMode === "list" ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <>
+          {/* Mobile Installment Cards (< md) */}
+          <div className="space-y-3 md:hidden">
+            {filteredInstallments.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-8 text-center text-sm text-slate-400 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+                Belum ada data cicilan untuk filter ini.
+              </div>
+            ) : (
+              filteredInstallments.map((inst) => {
+                const totalRemaining = getInstallmentTotalAcrossMonths(
+                  inst,
+                  customSchedules,
+                  months
+                );
+                const isPaidOff = inst.status === "paid_off";
+
+                return (
+                  <div
+                    key={inst.id}
+                    className={`rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] ${
+                      isPaidOff ? "opacity-65" : ""
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getPlatformBadgeClass(
+                            inst.platform
+                          )}`}
+                        >
+                          {inst.platform}
+                        </span>
+                        <p
+                          className={`mt-1.5 text-sm font-bold text-slate-900 ${
+                            isPaidOff ? "line-through" : ""
+                          }`}
+                        >
+                          {inst.name}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={togglingId === inst.id}
+                        onClick={() => handleToggleStatus(inst)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                          isPaidOff
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "border-amber-200 bg-amber-50 text-amber-700"
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            isPaidOff ? "bg-emerald-500" : "bg-amber-500"
+                          }`}
+                        />
+                        {isPaidOff ? "Lunas" : "Aktif"}
+                      </button>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                      <div>
+                        <p className="text-slate-400">Per Bulan</p>
+                        <p className="font-semibold text-slate-800 tabular-nums">
+                          {inst.schedule_type === "fixed"
+                            ? formatIDR(inst.monthly_amount)
+                            : "Variabel"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400">Tenor</p>
+                        <p className="font-semibold text-slate-700 tabular-nums">
+                          {inst.schedule_type === "fixed"
+                            ? `${inst.tenor_months} bln`
+                            : "Kustom"}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-slate-400">Total Sisa</p>
+                        <p className="font-bold text-rose-600 tabular-nums">
+                          {formatIDR(totalRemaining)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-2.5">
+                      {!isPaidOff && (
+                        <button
+                          type="button"
+                          onClick={() => openPayModal(inst)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <span>Bayar 1x</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(inst)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(inst)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Hapus</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Table (>= md) */}
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)] md:block">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <tr className="border-b border-[#E2E8F0] bg-[#F6F9FF] text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-4 py-3">Nama Cicilan</th>
                   <th className="px-4 py-3">Platform</th>
                   <th className="px-4 py-3">Tipe</th>
@@ -537,7 +771,8 @@ export function MasterCicilanClient({
                   filteredInstallments.map((inst) => {
                     const totalRemaining = getInstallmentTotalAcrossMonths(
                       inst,
-                      customSchedules
+                      customSchedules,
+                      months
                     );
                     const isPaidOff = inst.status === "paid_off";
 
@@ -601,6 +836,15 @@ export function MasterCicilanClient({
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1">
+                            {!isPaidOff && (
+                              <button
+                                type="button"
+                                onClick={() => openPayModal(inst)}
+                                className="mr-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+                              >
+                                Bayar 1x
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => openEditModal(inst)}
@@ -627,6 +871,7 @@ export function MasterCicilanClient({
             </table>
           </div>
         </div>
+        </>
       ) : (
         /* View 2: 12-Month Schedule Matrix */
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -637,7 +882,7 @@ export function MasterCicilanClient({
                   <th className="sticky left-0 z-10 min-w-[180px] border-r border-slate-200 bg-slate-50 px-4 py-3">
                     Item Cicilan
                   </th>
-                  {PLANNING_MONTHS.map((m) => (
+                  {months.map((m) => (
                     <th
                       key={m.key}
                       className="min-w-[105px] px-3 py-3 text-right"
@@ -654,14 +899,15 @@ export function MasterCicilanClient({
                 {filteredInstallments.map((inst) => {
                   const rowTotal = getInstallmentTotalAcrossMonths(
                     inst,
-                    customSchedules
+                    customSchedules,
+                    months
                   );
                   return (
                     <tr key={inst.id} className="hover:bg-slate-50/70">
                       <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-4 py-2.5 font-medium text-slate-900">
                         {inst.name}
                       </td>
-                      {PLANNING_MONTHS.map((m) => {
+                      {months.map((m) => {
                         const amt = getInstallmentAmount(
                           inst,
                           m.key,
@@ -686,11 +932,11 @@ export function MasterCicilanClient({
                 })}
 
                 {/* Grand Total Row */}
-                <tr className="border-t-2 border-slate-200 bg-[#1E3A5F] font-semibold text-white">
-                  <td className="sticky left-0 z-10 border-r border-white/10 bg-[#1E3A5F] px-4 py-3">
+                <tr className="border-t-2 border-slate-200 bg-[#0F3D56] font-semibold text-white">
+                  <td className="sticky left-0 z-10 border-r border-white/10 bg-[#0F3D56] px-4 py-3">
                     Total ({selectedPlatform})
                   </td>
-                  {PLANNING_MONTHS.map((m) => {
+                  {months.map((m) => {
                     const monthSum = filteredInstallments.reduce(
                       (acc, inst) =>
                         acc +
@@ -713,7 +959,8 @@ export function MasterCicilanClient({
                           acc +
                           getInstallmentTotalAcrossMonths(
                             inst,
-                            customSchedules
+                            customSchedules,
+                            months
                           ),
                         0
                       )
@@ -726,41 +973,35 @@ export function MasterCicilanClient({
         </div>
       )}
 
-      {/* Add / Edit Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-bold text-[#1E3A5F]">
-                {form.id ? "Edit Cicilan" : "Tambah Cicilan Baru"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Add / Edit Bottom Sheet */}
+      <BottomSheet
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={form.id ? "Edit Cicilan" : "Tambah Cicilan Baru"}
+        maxWidthClass="md:max-w-lg"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Platform
+                    Platform / Sumber Cicilan
                   </label>
-                  <select
+                  <input
+                    type="text"
+                    required
+                    list="platform-suggestions"
                     value={form.platform}
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, platform: e.target.value }))
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-[#1E3A5F] focus:outline-none"
-                  >
-                    <option value="Shopee">Shopee</option>
-                    <option value="GoPay">GoPay</option>
-                    <option value="SPayLater">SPayLater</option>
-                    <option value="Lainnya">Lainnya</option>
-                  </select>
+                    placeholder="Ketik bebas (misal: Kredivo, KPR, BCA, Shopee)"
+                    className="h-10 w-full rounded-xl border border-[#E2E8F0] px-3 text-sm focus:border-[#0F3D56] focus:outline-none"
+                  />
+                  <datalist id="platform-suggestions">
+                    {platformSuggestions.map((p) => (
+                      <option key={p} value={p} />
+                    ))}
+                  </datalist>
                 </div>
 
                 <div>
@@ -795,8 +1036,8 @@ export function MasterCicilanClient({
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, name: e.target.value }))
                   }
-                  placeholder="Contoh: Shopee #14"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-[#1E3A5F] focus:outline-none"
+                  placeholder="Contoh: Kredivo Laptop, KPR Rumah, Shopee #1"
+                  className="h-10 w-full rounded-xl border border-[#E2E8F0] px-3 text-sm focus:border-[#0F3D56] focus:outline-none"
                 />
               </div>
 
@@ -854,7 +1095,7 @@ export function MasterCicilanClient({
                       }
                       className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-[#1E3A5F] focus:outline-none"
                     >
-                      {PLANNING_MONTHS.map((m) => (
+                      {months.map((m) => (
                         <option key={m.key} value={m.key}>
                           {m.label}
                         </option>
@@ -868,7 +1109,7 @@ export function MasterCicilanClient({
                     Nominal per Bulan (Rp)
                   </label>
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                    {PLANNING_MONTHS.map((m) => (
+                    {months.map((m) => (
                       <div key={m.key}>
                         <span className="mb-1 block text-[11px] text-slate-500">
                           {m.label}
@@ -896,27 +1137,119 @@ export function MasterCicilanClient({
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse gap-2 pt-2 md:flex-row md:justify-end">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                  className="h-11 w-full rounded-xl border border-[#E2E8F0] px-4 text-sm font-medium text-slate-600 hover:bg-slate-50 md:w-auto"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#152a45] disabled:opacity-60"
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F3D56] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#0A2D40] disabled:opacity-60 md:h-11 md:w-auto"
                 >
                   {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                   <span>Simpan</span>
                 </button>
               </div>
             </form>
+      </BottomSheet>
+
+      {/* Pay Installment Item Bottom Sheet */}
+      <BottomSheet
+        open={Boolean(payTarget)}
+        onClose={() => setPayTarget(null)}
+        title={`Bayar Cicilan — ${payTarget?.name ?? ""}`}
+        subtitle="Otomatis memotong dompet, mengisi Tracker, dan mengurangi sisa tenor."
+      >
+        <form onSubmit={handlePayItemSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Tanggal Bayar
+              </label>
+              <input
+                type="date"
+                required
+                value={payDate}
+                onChange={(e) => setPayDate(e.target.value)}
+                className="h-11 w-full rounded-xl border border-[#E2E8F0] px-3 text-sm focus:border-[#0F3D56] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Periode Bulan
+              </label>
+              <select
+                value={payMonth}
+                onChange={(e) => setPayMonth(e.target.value)}
+                className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm focus:border-[#0F3D56] focus:outline-none"
+              >
+                {months.map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-        </div>
-      )}
+
+          {wallets.length > 0 && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Dompet Sumber
+              </label>
+              <select
+                value={payWalletId}
+                onChange={(e) => setPayWalletId(e.target.value)}
+                className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm focus:border-[#0F3D56] focus:outline-none"
+              >
+                <option value="">Tanpa Dompet</option>
+                {wallets.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Nominal Dibayar (Rp)
+            </label>
+            <input
+              type="number"
+              inputMode="numeric"
+              required
+              min={1}
+              value={payAmount}
+              onChange={(e) => setPayAmount(e.target.value)}
+              className="h-11 w-full rounded-xl border border-[#E2E8F0] px-3 text-base font-bold tabular-nums focus:border-[#0F3D56] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 pt-2 md:flex-row md:justify-end">
+            <button
+              type="button"
+              onClick={() => setPayTarget(null)}
+              className="h-11 w-full rounded-xl border border-[#E2E8F0] px-4 text-sm font-medium text-slate-600 hover:bg-slate-50 md:w-auto"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={paying}
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 md:h-11 md:w-auto"
+            >
+              {paying && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>Konfirmasi Bayar</span>
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (

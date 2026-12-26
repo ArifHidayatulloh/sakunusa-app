@@ -11,6 +11,9 @@ export default async function TrackerPage() {
   return (
     <TrackerClient
       userId={dataset.userId}
+      months={dataset.months}
+      wallets={dataset.wallets}
+      savingsGoals={dataset.savingsGoals}
       incomes={dataset.incomes}
       installments={dataset.installments}
       customSchedules={dataset.customSchedules}
