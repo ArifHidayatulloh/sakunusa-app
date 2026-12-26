@@ -24,9 +24,22 @@ import {
   Wallet,
   Search,
   MoreHorizontal,
+  type LucideIcon,
 } from "lucide-react";
 
-const NAV_GROUPS = [
+interface NavItem {
+  href: string;
+  label: string;
+  shortLabel: string;
+  icon: LucideIcon;
+}
+
+interface NavGroup {
+  title: string;
+  items: readonly NavItem[];
+}
+
+const NAV_GROUPS: readonly NavGroup[] = [
   {
     title: "Ringkasan",
     items: [
@@ -109,7 +122,7 @@ const NAV_GROUPS = [
   },
 ] as const;
 
-const NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((g) => [...g.items]);
 
 const MOBILE_PRIMARY_HREFS = ["/", "/dompet", "/tracker", "/log", "/cicilan"];
 
