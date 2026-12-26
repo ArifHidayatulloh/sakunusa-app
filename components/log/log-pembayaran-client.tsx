@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { getBudgetItemKind } from "@/lib/budget-engine";
 import { canExportCSV } from "@/lib/feature-gates";
@@ -73,6 +73,8 @@ export function LogPembayaranClient({
   initialUncategorizedOnly = false,
 }: LogPembayaranClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const actionParam = searchParams.get("action");
   const [logs, setLogs] = useState<PaymentLog[]>(initialLogs);
   const [filterMonth, setFilterMonth] = useState<string>("all");
   const [filterItemId, setFilterItemId] = useState<string>(
@@ -93,7 +95,16 @@ export function LogPembayaranClient({
     return months.find((m) => m.key === monthKey)?.label ?? monthKey;
   }
 
-  const [modalOpen, setModalOpen] = useState<boolean>(openNewOnMount);
+  const [modalOpen, setModalOpen] = useState<boolean>(
+    openNewOnMount || actionParam === "new"
+  );
+
+  useEffect(() => {
+    if (openNewOnMount || actionParam === "new") {
+      setModalOpen(true);
+      router.replace("/log", { scroll: false });
+    }
+  }, [openNewOnMount, actionParam, router]);
   const [form, setForm] = useState<LogFormState>(() => ({
     id: null,
     tx_type: "expense",
